@@ -6,24 +6,24 @@
 session_start();
 require_once 'conexion.php';
 date_default_timezone_set('America/Cancun');
- 
+
 if (empty($_SESSION['user']) || empty($_SESSION['clinica'])) {
     header('Location: login.php');
     exit();
 }
 $usuario = $_SESSION['user'];
 $clinica = $_SESSION['clinica'];
- 
+
 function e($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
- 
+
 // Token anti-CSRF para el formulario
 if (empty($_SESSION['csrf'])) { $_SESSION['csrf'] = bin2hex(random_bytes(32)); }
- 
+
 // Mensaje de guardar_lote.php (éxito o error) y datos que el usuario había escrito
 $flash = $_SESSION['flash'] ?? null;
 $old   = $_SESSION['old'] ?? [];
 unset($_SESSION['flash'], $_SESSION['old']);
- 
+
 // Medicamentos ya registrados en esta unidad (para autocompletar el nombre)
 $mapa = [];
 try {
@@ -33,10 +33,10 @@ try {
 } catch (PDOException $ex) {
     error_log('SICI-MED entradas: ' . $ex->getMessage());
 }
- 
+
 $manana  = date('Y-m-d', strtotime('+1 day'));
 $inicial = mb_strtoupper(mb_substr($usuario, 0, 1));
- 
+
 function menu() {
     global $clinica; ?>
     <div class="sb-brand">SICI-MED</div>
@@ -107,10 +107,10 @@ function menu() {
 <div class="offcanvas offcanvas-start text-bg-dark" tabindex="-1" id="menuMovil" style="background:var(--teal)!important; width:270px">
     <div class="offcanvas-body d-flex flex-column"><?php menu(); ?></div>
 </div>
- 
+
 <div class="layout">
     <aside class="sidebar"><?php menu(); ?></aside>
- 
+
     <main class="main">
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
             <div>
@@ -122,25 +122,25 @@ function menu() {
                 <span><strong><?= e($usuario) ?></strong><small><?= e($clinica) ?></small></span>
             </div>
         </div>
- 
+
         <div class="tabs d-flex gap-2 mb-3">
             <a class="on" href="entradas.php">Entrada</a>
             <span title="Disponible próximamente">Salida · Pronto</span>
         </div>
- 
+
         <?php if ($flash): ?>
             <div class="alert alert-<?= $flash['tipo'] === 'ok' ? 'success' : 'danger' ?> d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
                 <span><?= e($flash['msg']) ?></span>
                 <?php if ($flash['tipo'] === 'ok'): ?><a class="btn btn-sm btn-success" href="dashboard.php">Ver en el dashboard</a><?php endif; ?>
             </div>
         <?php endif; ?>
- 
+
         <div class="cardx" style="max-width:920px">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                 <span class="ti">Datos del lote</span>
                 <button type="button" class="btn btn-sm btn-outline-secondary" disabled><i class="bi bi-upc-scan"></i> Escanear con cámara · Pronto</button>
             </div>
- 
+
             <form action="guardar_lote.php" method="POST" novalidate>
                 <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
                 <div class="row g-3">
@@ -174,7 +174,7 @@ function menu() {
                         <div class="form-text">Debe ser una fecha futura.</div>
                     </div>
                 </div>
- 
+
                 <div class="d-flex gap-2 flex-wrap mt-4">
                     <button type="submit" class="btn-sici"><i class="bi bi-check2-circle"></i> Guardar lote en inventario</button>
                     <a href="dashboard.php" class="btn-gris">Cancelar</a>
@@ -183,7 +183,7 @@ function menu() {
         </div>
     </main>
 </div>
- 
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     // Si la clave ya existe en esta unidad, se completa el nombre solo
@@ -195,4 +195,3 @@ function menu() {
 </script>
 </body>
 </html>
- 

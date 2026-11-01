@@ -7,7 +7,7 @@
 session_start();
 require_once 'conexion.php';
 date_default_timezone_set('America/Cancun');
- 
+
 if (empty($_SESSION['user']) || empty($_SESSION['clinica'])) {
     header('Location: login.php?error=3');
     exit();
@@ -16,14 +16,14 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: entradas.php');
     exit();
 }
- 
+
 function volver($tipo, $msg, $old = []) {
     $_SESSION['flash'] = ['tipo' => $tipo, 'msg' => $msg];
     $_SESSION['old']   = $old;
     header('Location: entradas.php');
     exit();
 }
- 
+
 $clinica  = $_SESSION['clinica'];
 $clave    = trim($_POST['clave_producto'] ?? '');
 $nombre   = trim($_POST['nombre_medicamento'] ?? '');
@@ -31,12 +31,12 @@ $lote     = trim($_POST['numero_lote'] ?? '');
 $cantidad = trim($_POST['cantidad'] ?? '');
 $fecha    = trim($_POST['fecha_caducidad'] ?? '');
 $old      = ['clave' => $clave, 'nombre' => $nombre, 'lote' => $lote, 'cantidad' => $cantidad, 'fecha' => $fecha];
- 
+
 // 1. Token anti-CSRF
 if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
     volver('error', 'La página caducó. Intenta guardar de nuevo.', $old);
 }
- 
+
 // 2. Validaciones
 if (!preg_match('/^[A-Za-z0-9._-]{1,30}$/', $clave)) {
     volver('error', 'La clave solo puede llevar letras, números, punto, guion y guion bajo (máximo 30).', $old);
@@ -62,7 +62,7 @@ if ($fecha <= $hoy) {
 if ($fecha > date('Y-m-d', strtotime('+15 years'))) {
     volver('error', 'La fecha de caducidad es demasiado lejana. Revísala.', $old);
 }
- 
+
 // 3. Guardar (si el lote ya existe con la misma caducidad, se suman las piezas)
 try {
     $st = $pdo->prepare(
@@ -71,7 +71,7 @@ try {
     );
     $st->execute([':c' => $clinica, ':k' => $clave, ':l' => $lote]);
     $existente = $st->fetchColumn();
- 
+
     if ($existente !== false) {
         if (substr((string) $existente, 0, 10) !== $fecha) {
             volver('error', 'Ese lote ya está registrado con otra fecha de caducidad (' . substr((string) $existente, 0, 10) . '). Revisa el número de lote o la fecha.', $old);
@@ -83,7 +83,7 @@ try {
         $up->execute([':n' => $n, ':c' => $clinica, ':k' => $clave, ':l' => $lote, ':f' => $fecha]);
         volver('ok', "Se sumaron $n pieza(s) al lote $lote existente.");
     }
- 
+
     $ins = $pdo->prepare(
         'INSERT INTO lotes (clave_producto, nombre_medicamento, numero_lote, cantidad, fecha_caducidad, clinica)
          VALUES (:k, :nom, :l, :n, :f, :c)'
@@ -94,4 +94,3 @@ try {
     error_log('SICI-MED guardar_lote: ' . $ex->getMessage());
     volver('error', 'No se pudo guardar el lote. Intenta de nuevo; si sigue fallando, avisa a soporte.', $old);
 }
- 
