@@ -168,7 +168,7 @@ function menu() {
         <a class="nv active" href="dashboard.php" aria-current="page"><i class="bi bi-speedometer2"></i> Dashboard</a>
         <a class="nv" href="entradas.php"><i class="bi bi-box-arrow-in-down"></i> Entrada de lotes</a>
         <span class="nv off"><i class="bi bi-box-arrow-up"></i> Salida de lotes <em>Pronto</em></span>
-        <span class="nv off"><i class="bi bi-bell"></i> Alertas <em>Pronto</em></span>
+        <a class="nv" href="alertas.php"><i class="bi bi-bell"></i> Alertas</a>
         <span class="nv off"><i class="bi bi-file-earmark-bar-graph"></i> Reportes <em>Pronto</em></span>
         <a class="nv" href="perfil.php"><i class="bi bi-person-circle"></i> Mi perfil</a>
     </nav>
