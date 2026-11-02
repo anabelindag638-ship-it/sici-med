@@ -51,7 +51,7 @@ function menu() {
         <span class="nv off"><i class="bi bi-box-arrow-up"></i> Salida de lotes <em>Pronto</em></span>
         <span class="nv off"><i class="bi bi-bell"></i> Alertas <em>Pronto</em></span>
         <span class="nv off"><i class="bi bi-file-earmark-bar-graph"></i> Reportes <em>Pronto</em></span>
-        <span class="nv off"><i class="bi bi-person-circle"></i> Mi perfil <em>Pronto</em></span>
+   <a class="nv" href="perfil.php"><i class="bi bi-person-circle"></i> Mi perfil</a>
     </nav>
     <a class="nv salir" href="logout.php"><i class="bi bi-box-arrow-right"></i> Cerrar sesión</a>
 <?php } ?>

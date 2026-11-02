@@ -16,6 +16,7 @@ $mensajes = [
     '1' => 'Correo o contraseña incorrectos.',
     '2' => 'La unidad seleccionada no corresponde a tu usuario.',
     '3' => 'Tu sesión terminó. Inicia sesión de nuevo.',
+    '4' => 'No se pudo conectar con el sistema. Intenta de nuevo en un momento.',
 ];
 $error = $mensajes[$_GET['error'] ?? ''] ?? null;
  
