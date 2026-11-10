@@ -1,17 +1,13 @@
 <?php
 /**
  * SICI-MED · guardar_lote.php
- * Valida y guarda una entrada de lote. Responde siempre redirigiendo a entradas.php
- * con un mensaje (guardado en la sesión).
+ * Valida y guarda una entrada de lote. Solo roles con permiso "registrar_entradas".
+ * Responde siempre redirigiendo a entradas.php con un mensaje (guardado en la sesión).
  */
-session_start();
 require_once 'conexion.php';
-date_default_timezone_set('America/Cancun');
+require_once 'auth.php';
+requierePermiso('registrar_entradas');
 
-if (empty($_SESSION['user']) || empty($_SESSION['clinica'])) {
-    header('Location: login.php?error=3');
-    exit();
-}
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: entradas.php');
     exit();
@@ -24,20 +20,21 @@ function volver($tipo, $msg, $old = []) {
     exit();
 }
 
-$clinica  = $_SESSION['clinica'];
 $clave    = trim($_POST['clave_producto'] ?? '');
 $nombre   = trim($_POST['nombre_medicamento'] ?? '');
 $lote     = trim($_POST['numero_lote'] ?? '');
 $cantidad = trim($_POST['cantidad'] ?? '');
 $fecha    = trim($_POST['fecha_caducidad'] ?? '');
-$old      = ['clave' => $clave, 'nombre' => $nombre, 'lote' => $lote, 'cantidad' => $cantidad, 'fecha' => $fecha];
+// El administrador elige la unidad; el personal siempre guarda en la suya
+$clinica  = puede('ver_todas_unidades') ? trim($_POST['unidad'] ?? '') : $_SESSION['clinica'];
+$old      = ['clave' => $clave, 'nombre' => $nombre, 'lote' => $lote, 'cantidad' => $cantidad, 'fecha' => $fecha, 'unidad' => $clinica];
 
-// 1. Token anti-CSRF
-if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
+if (!csrfValido()) {
     volver('error', 'La página caducó. Intenta guardar de nuevo.', $old);
 }
-
-// 2. Validaciones
+if (puede('ver_todas_unidades') && !in_array($clinica, UNIDADES, true)) {
+    volver('error', 'Elige la unidad que recibe el lote.', $old);
+}
 if (!preg_match('/^[A-Za-z0-9._-]{1,30}$/', $clave)) {
     volver('error', 'La clave solo puede llevar letras, números, punto, guion y guion bajo (máximo 30).', $old);
 }
@@ -55,15 +52,13 @@ $d = DateTime::createFromFormat('Y-m-d', $fecha);
 if (!$d || $d->format('Y-m-d') !== $fecha) {
     volver('error', 'La fecha de caducidad no es válida.', $old);
 }
-$hoy = date('Y-m-d');
-if ($fecha <= $hoy) {
+if ($fecha <= date('Y-m-d')) {
     volver('error', 'No se puede registrar un lote vencido o que vence hoy. Revisa la fecha de caducidad.', $old);
 }
 if ($fecha > date('Y-m-d', strtotime('+15 years'))) {
     volver('error', 'La fecha de caducidad es demasiado lejana. Revísala.', $old);
 }
 
-// 3. Guardar (si el lote ya existe con la misma caducidad, se suman las piezas)
 try {
     $st = $pdo->prepare(
         'SELECT fecha_caducidad FROM lotes
@@ -81,7 +76,7 @@ try {
              WHERE clinica = :c AND clave_producto = :k AND numero_lote = :l AND fecha_caducidad = :f'
         );
         $up->execute([':n' => $n, ':c' => $clinica, ':k' => $clave, ':l' => $lote, ':f' => $fecha]);
-        volver('ok', "Se sumaron $n pieza(s) al lote $lote existente.");
+        volver('ok', "Se sumaron $n pieza(s) al lote $lote existente en $clinica.");
     }
 
     $ins = $pdo->prepare(
@@ -89,7 +84,7 @@ try {
          VALUES (:k, :nom, :l, :n, :f, :c)'
     );
     $ins->execute([':k' => $clave, ':nom' => $nombre, ':l' => $lote, ':n' => $n, ':f' => $fecha, ':c' => $clinica]);
-    volver('ok', "Lote $lote de $nombre registrado correctamente.");
+    volver('ok', "Lote $lote de $nombre registrado correctamente en $clinica.");
 } catch (PDOException $ex) {
     error_log('SICI-MED guardar_lote: ' . $ex->getMessage());
     volver('error', 'No se pudo guardar el lote. Intenta de nuevo; si sigue fallando, avisa a soporte.', $old);

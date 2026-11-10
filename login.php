@@ -1,34 +1,25 @@
 <?php
 /**
  * SICI-MED · login.php
- * Pantalla de acceso. El formulario envía por POST a validar.php.
+ * Pantalla de acceso con selección de rol. El formulario envía por POST a validar.php.
  */
-session_start();
- 
-// Si ya hay sesión iniciada, pasa directo al dashboard
-if (!empty($_SESSION['user']) && !empty($_SESSION['clinica'])) {
+require_once 'auth.php';
+
+// Si ya hay sesión completa, pasa directo al dashboard
+if (!empty($_SESSION['user']) && !empty($_SESSION['clinica']) && !empty($_SESSION['email']) && !empty($_SESSION['rol'])) {
     header('Location: dashboard.php');
     exit();
 }
- 
-// Mensajes de error (los puede enviar validar.php con ?error=1, 2 o 3)
+
+// Mensajes de error (los envía validar.php con ?error=1, 2, 3, 4 o 5)
 $mensajes = [
     '1' => 'Correo o contraseña incorrectos.',
-    '2' => 'La unidad seleccionada no corresponde a tu usuario.',
+    '2' => 'El rol seleccionado no corresponde a tu cuenta.',
     '3' => 'Tu sesión terminó. Inicia sesión de nuevo.',
     '4' => 'No se pudo conectar con el sistema. Intenta de nuevo en un momento.',
+    '5' => 'Tu cuenta está desactivada. Comunícate con un administrador.',
 ];
 $error = $mensajes[$_GET['error'] ?? ''] ?? null;
- 
-$unidades = [
-    'CAPS Luis Donaldo Colosio',
-    'CAPS 28 de Julio',
-    'CAPS Gonzalo Guerrero',
-    'CAPS Villas del Sol',
-    'CAPS El Petén',
-    'CAPS Nicté-Ha',
-    'DIF Municipal Playa del Carmen',
-];
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -43,7 +34,7 @@ $unidades = [
         * { box-sizing: border-box; }
         body { min-height: 100vh; font-family: 'Inter', sans-serif; background-color: #f8fafc; margin: 0; }
         .app-wrapper { display: flex; min-height: 100vh; }
- 
+
         /* PANEL IZQUIERDO */
         .panel-izquierdo {
             flex: 0 0 40%;
@@ -64,7 +55,7 @@ $unidades = [
         .linea-separadora { width: 35px; height: 3px; background-color: white; border: none; margin: 1rem 0; opacity: .8; }
         .feature-item { display: flex; align-items: flex-start; gap: .8rem; margin-bottom: .9rem; }
         .feature-icon { background-color: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 9px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; font-size: .95rem; flex-shrink: 0; }
- 
+
         /* PANEL DERECHO */
         .panel-derecho { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 3.5rem 2rem 4rem; position: relative; }
         .soporte-link { position: absolute; top: 1.5rem; right: 2rem; font-size: .8rem; color: #64748b; }
@@ -82,7 +73,7 @@ $unidades = [
         .btn-login:hover { background-color: #065f46; }
         .opciones-extra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: .3rem 0 1.2rem; font-size: .82rem; gap: 10px; }
         .footer-derecho { position: absolute; bottom: 1rem; left: 2rem; right: 2rem; text-align: center; font-size: .73rem; color: #64748b; line-height: 1.4; }
- 
+
         /* En tablet y celular se oculta el panel izquierdo */
         @media (max-width: 991.98px) {
             .panel-izquierdo { display: none; }
@@ -91,7 +82,7 @@ $unidades = [
     </style>
 </head>
 <body>
- 
+
 <div class="app-wrapper">
     <!-- PANEL IZQUIERDO -->
     <div class="panel-izquierdo">
@@ -100,15 +91,15 @@ $unidades = [
                 <h2 class="fw-bold m-0" style="letter-spacing:-1px; font-size:1.7rem;">SICI-MED</h2>
                 <small style="font-size:.68rem; color:rgba(255,255,255,.8);">Control de inventario</small>
             </div>
- 
+
             <div class="badge-farmacia">FARMACIA • SALUD PÚBLICA</div>
             <h1 class="titulo-principal">Cada insumo,<br>bajo control.</h1>
             <p style="font-size:.88rem; line-height:1.4; color:rgba(255,255,255,.9); max-width:90%;">
                 Una visión clara de tus existencias, lotes y caducidades. Más orden para la farmacia de tu clínica.
             </p>
- 
+
             <hr class="linea-separadora">
- 
+
             <div>
                 <div class="feature-item">
                     <div class="feature-icon"><i class="bi bi-box-seam"></i></div>
@@ -133,52 +124,52 @@ $unidades = [
                 </div>
             </div>
         </div>
- 
+
         <div>
             <p class="fw-bold mb-1" style="font-size:.8rem;">Playa del Carmen, Quintana Roo</p>
             <p class="m-0" style="font-size:.7rem; color:rgba(255,255,255,.7);">Sistema de control de inventario de medicamentos</p>
         </div>
     </div>
- 
+
     <!-- PANEL DERECHO -->
     <div class="panel-derecho">
         <div class="soporte-link">
             ¿Necesitas ayuda? <a href="#ayuda" onclick="mostrarAyuda(event)">Contactar a soporte</a>
         </div>
- 
+
         <div class="formulario-contenedor">
             <div class="login-card">
                 <div class="d-flex align-items-center gap-2 mb-2" style="color:#1a6b77; font-weight:600; font-size:.86rem;">
                     <i class="bi bi-hospital fs-5"></i>
                     <span>Acceso Institucional</span>
                 </div>
- 
+
                 <h3 class="fw-bold text-dark mb-1" style="font-size:1.5rem; letter-spacing:-.5px;">Bienvenida de nuevo</h3>
-                <p style="font-size:.85rem; color:#64748b; margin-bottom:1.3rem; line-height:1.4;">Ingresa tus credenciales y selecciona tu unidad para acceder.</p>
- 
+                <p style="font-size:.85rem; color:#64748b; margin-bottom:1.3rem; line-height:1.4;">Selecciona tu rol e ingresa tus credenciales para acceder.</p>
+
                 <?php if ($error): ?>
                     <div class="alert alert-danger py-2 d-flex align-items-center gap-2" role="alert" style="font-size:.85rem;">
                         <i class="bi bi-exclamation-triangle-fill"></i>
                         <span><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></span>
                     </div>
                 <?php endif; ?>
- 
+
                 <form action="validar.php" method="POST" autocomplete="on">
                     <div class="form-group-custom">
-                        <label class="form-label" for="clinica">Unidad Médica / Adscripción</label>
-                        <select class="form-select" id="clinica" name="clinica" required>
-                            <option value="" disabled selected>Selecciona tu centro</option>
-                            <?php foreach ($unidades as $u): ?>
-                                <option value="<?= htmlspecialchars($u, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($u, ENT_QUOTES, 'UTF-8') ?></option>
+                        <label class="form-label" for="rol">Rol de acceso</label>
+                        <select class="form-select" id="rol" name="rol" required>
+                            <option value="" disabled selected>Selecciona tu rol</option>
+                            <?php foreach (ROLES as $clave => $nombreRol): ?>
+                                <option value="<?= e($clave) ?>"><?= e($nombreRol) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
- 
+
                     <div class="form-group-custom">
                         <label class="form-label" for="email">Correo o usuario</label>
                         <input type="email" class="form-control" id="email" name="email" placeholder="Ingresa tu correo institucional" autocomplete="username" required>
                     </div>
- 
+
                     <div class="form-group-custom">
                         <label class="form-label" for="password">Contraseña</label>
                         <div class="input-group">
@@ -186,7 +177,7 @@ $unidades = [
                             <button type="button" class="btn-ojo" id="verPass" aria-label="Mostrar u ocultar contraseña"><i class="bi bi-eye"></i></button>
                         </div>
                     </div>
- 
+
                     <div class="opciones-extra">
                         <div class="form-check m-0 d-flex align-items-center gap-2">
                             <input class="form-check-input m-0" type="checkbox" id="recordar" style="cursor:pointer;">
@@ -194,26 +185,26 @@ $unidades = [
                         </div>
                         <a href="#ayuda" class="link-teal" onclick="mostrarAyuda(event)">¿Olvidaste tu contraseña?</a>
                     </div>
- 
+
                     <div id="ayuda" class="alert alert-info py-2 d-none" style="font-size:.8rem;" role="status">
                         Para restablecer tu contraseña o recibir soporte, comunícate con la persona administradora de tu unidad.
                     </div>
- 
+
                     <button type="submit" class="btn btn-login">Iniciar Sesión</button>
                 </form>
- 
+
                 <div class="text-center mt-3" style="font-size:.78rem; color:#64748b;">
                     <i class="bi bi-shield-check me-1"></i> Acceso exclusivo para personal autorizado
                 </div>
             </div>
         </div>
- 
+
         <div class="footer-derecho">
             <p class="mb-0">Tu sesión es personal. No compartas tus credenciales. &nbsp;|&nbsp; &copy; 2026 SICI-MED • Versión 1.0</p>
         </div>
     </div>
 </div>
- 
+
 <script>
     // Mostrar / ocultar contraseña
     const campoPass = document.getElementById('password');
@@ -222,7 +213,7 @@ $unidades = [
         campoPass.type = oculto ? 'text' : 'password';
         this.querySelector('i').className = oculto ? 'bi bi-eye-slash' : 'bi bi-eye';
     });
- 
+
     // Recordar usuario (solo guarda el correo en este navegador)
     const campoEmail = document.getElementById('email');
     const checkRecordar = document.getElementById('recordar');
@@ -236,7 +227,7 @@ $unidades = [
             else localStorage.removeItem('sici_email');
         } catch (e) {}
     });
- 
+
     // Ayuda: evita enlaces que no llevan a ningún lado
     function mostrarAyuda(ev) {
         ev.preventDefault();
@@ -245,4 +236,3 @@ $unidades = [
 </script>
 </body>
 </html>
- 
