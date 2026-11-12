@@ -35,7 +35,7 @@ encabezado('Entrada de lotes', $esAdmin ? 'Registra el medicamento recibido en l
 
 <div class="tabs d-flex gap-2 mb-3">
     <a class="on" href="entradas.php">Entrada</a>
-    <span title="Disponible próximamente">Salida · Pronto</span>
+    <a href="salidas.php">Salida</a>
 </div>
 
 <?php if ($flash): ?>

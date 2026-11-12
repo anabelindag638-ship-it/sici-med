@@ -26,13 +26,26 @@ const UNIDADES = [
 /* ---------- Permisos: aquí se decide qué puede hacer cada rol ----------
  * ver_todas_unidades  → ve y cambia entre todas las unidades
  * registrar_entradas  → puede dar de alta lotes
+ * registrar_salidas  → puede dar salida a lotes (dispensación, transferencia, mermas)
+ * ver_reportes        → puede generar y exportar reportes (de su unidad; el admin, de todas)
  * gestionar_usuarios  → crea, edita y desactiva usuarios
  * (dashboard, alertas y perfil los ve cualquier rol)
  */
 const PERMISOS = [
-    'administrador' => ['ver_todas_unidades', 'registrar_entradas', 'gestionar_usuarios'],
-    'personal'      => ['registrar_entradas'],
+    'administrador' => ['ver_todas_unidades', 'registrar_entradas', 'registrar_salidas', 'ver_reportes', 'gestionar_usuarios'],
+    'personal'      => ['registrar_entradas', 'registrar_salidas', 'ver_reportes'],
 ];
+
+/* ---------- Motivos de salida (clave guardada en la base => texto que se muestra) ---------- */
+const MOTIVOS_SALIDA = [
+    'dispensacion'  => 'Dispensación a paciente',
+    'transferencia' => 'Transferencia a otra unidad',
+    'caducado'      => 'Merma: caducado',
+    'danado'        => 'Merma: dañado',
+    'extravio'      => 'Merma: extravío',
+    'otro'          => 'Otro',
+];
+const MOTIVOS_MERMA = ['caducado', 'danado', 'extravio'];
 
 function e($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
 

@@ -11,10 +11,10 @@ function barraLateral($activo) {
     $items = [
         ['dashboard', 'dashboard.php', 'bi-speedometer2',          'Dashboard',        null,                 false],
         ['entradas',  'entradas.php',  'bi-box-arrow-in-down',     'Entrada de lotes', 'registrar_entradas', false],
-        ['salidas',   '',              'bi-box-arrow-up',          'Salida de lotes',  'registrar_entradas', true],
+        ['salidas',   'salidas.php',   'bi-box-arrow-up',          'Salida de lotes',  'registrar_salidas',  false],
         ['alertas',   'alertas.php',   'bi-bell',                  'Alertas',          null,                 false],
         ['usuarios',  'usuarios.php',  'bi-people',                'Usuarios',         'gestionar_usuarios', false],
-        ['reportes',  '',              'bi-file-earmark-bar-graph','Reportes',         'gestionar_usuarios', true],
+        ['reportes',  'reportes.php',  'bi-file-earmark-bar-graph','Reportes',         'ver_reportes',       false],
         ['perfil',    'perfil.php',    'bi-person-circle',         'Mi perfil',        null,                 false],
     ];
     $rol = rolActual(); ?>

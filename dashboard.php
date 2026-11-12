@@ -150,7 +150,12 @@ encabezado('Panel general de inventario', ($verTodas ? 'Todas las unidades' : $u
     <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
         <span><i class="bi bi-exclamation-triangle-fill me-2"></i>
             Hay <strong><?= $stats['vencidos'] ?></strong> lote(s) vencido(s) con existencia. Retíralos del inventario.</span>
-        <a class="btn btn-sm btn-danger" href="<?= e(enlace(['estado' => 'vencidos', 'p' => 1, 'q' => ''])) ?>">Ver vencidos</a>
+        <span class="d-flex gap-2 flex-wrap">
+            <a class="btn btn-sm btn-danger" href="<?= e(enlace(['estado' => 'vencidos', 'p' => 1, 'q' => ''])) ?>">Ver vencidos</a>
+            <?php if (puede('registrar_salidas')): ?>
+                <a class="btn btn-sm btn-outline-danger" href="salidas.php?vencidos=1<?= $verTodas ? '' : '&unidad=' . urlencode($unidad) ?>">Darlos de baja</a>
+            <?php endif; ?>
+        </span>
     </div>
 <?php endif; ?>
 
@@ -238,6 +243,9 @@ encabezado('Panel general de inventario', ($verTodas ? 'Todas las unidades' : $u
             </form>
             <?php if (puede('registrar_entradas')): ?>
                 <a href="entradas.php" class="btn-sici"><i class="bi bi-plus-lg"></i> Nueva entrada</a>
+            <?php endif; ?>
+            <?php if (puede('registrar_salidas')): ?>
+                <a href="salidas.php" class="btn-gris"><i class="bi bi-box-arrow-up"></i> Dar salida</a>
             <?php endif; ?>
         </div>
     </div>

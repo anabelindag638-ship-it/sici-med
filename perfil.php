@@ -79,6 +79,8 @@ $accesoAnterior = $_SESSION['acceso_anterior'] ?? null;
 // Qué puede hacer el rol de esta persona (sale de PERMISOS en auth.php)
 $capacidades = ['Consultar el dashboard y las alertas de su unidad'];
 if (puede('registrar_entradas'))   { $capacidades[] = 'Registrar entradas de lotes'; }
+if (puede('registrar_salidas'))    { $capacidades[] = 'Dar salida a lotes (dispensación, transferencias y mermas)'; }
+if (puede('ver_reportes'))         { $capacidades[] = 'Generar y exportar reportes' . (puede('ver_todas_unidades') ? ' de todas las unidades' : ' de su unidad'); }
 if (puede('ver_todas_unidades'))   { $capacidades[] = 'Ver y cambiar entre todas las unidades'; }
 if (puede('gestionar_usuarios'))   { $capacidades[] = 'Crear y administrar usuarios'; }
 
