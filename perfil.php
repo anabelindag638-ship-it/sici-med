@@ -6,24 +6,24 @@
 require_once 'conexion.php';
 require_once 'layout.php';
 requiereSesion();
- 
+
 $usuario = $_SESSION['user'];
 $clinica = $_SESSION['clinica'];
 $email   = $_SESSION['email'];
- 
+
 function volver($tipo, $msg) {
     $_SESSION['flash'] = ['tipo' => $tipo, 'msg' => $msg];
     header('Location: perfil.php');
     exit();
 }
- 
+
 /* ---------- Procesar formularios ---------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrfValido()) {
         volver('error', 'La página caducó. Intenta de nuevo.');
     }
     $accion = $_POST['accion'] ?? '';
- 
+
     try {
         if ($accion === 'datos') {
             $nuevo = trim($_POST['nombre'] ?? '');
@@ -35,16 +35,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user'] = $nuevo;
             volver('ok', 'Tus datos se actualizaron.');
         }
- 
+
         if ($accion === 'password') {
             $actual = $_POST['actual'] ?? '';
             $nueva  = $_POST['nueva'] ?? '';
             $conf   = $_POST['confirmar'] ?? '';
- 
+
             $st = $pdo->prepare('SELECT password FROM usuarios WHERE email = :e LIMIT 1');
             $st->execute([':e' => $email]);
             $hash = $st->fetchColumn();
- 
+
             if (!$hash || !password_verify($actual, $hash)) {
                 volver('error', 'La contraseña actual no es correcta.');
             }
@@ -57,8 +57,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (password_verify($nueva, $hash)) {
                 volver('error', 'La nueva contraseña debe ser distinta a la actual.');
             }
-            $st = $pdo->prepare('UPDATE usuarios SET password = :p WHERE email = :e');
+            $st = $pdo->prepare('UPDATE usuarios SET password = :p, debe_cambiar = 0 WHERE email = :e');
             $st->execute([':p' => password_hash($nueva, PASSWORD_DEFAULT), ':e' => $email]);
+            unset($_SESSION['debe_cambiar']);
             session_regenerate_id(true);
             volver('ok', 'Tu contraseña se actualizó correctamente.');
         }
@@ -69,18 +70,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: perfil.php');
     exit();
 }
- 
+
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
- 
+
+$accesoAnterior = $_SESSION['acceso_anterior'] ?? null;
+
+// Qué puede hacer el rol de esta persona (sale de PERMISOS en auth.php)
+$capacidades = ['Consultar el dashboard y las alertas de su unidad'];
+if (puede('registrar_entradas'))   { $capacidades[] = 'Registrar entradas de lotes'; }
+if (puede('ver_todas_unidades'))   { $capacidades[] = 'Ver y cambiar entre todas las unidades'; }
+if (puede('gestionar_usuarios'))   { $capacidades[] = 'Crear y administrar usuarios'; }
+
 layoutInicio('Mi perfil', 'perfil');
 encabezado('Mi perfil', 'Consulta tus datos y actualiza tu contraseña.');
 ?>
- 
+
+<?php if (!empty($_SESSION['debe_cambiar'])): ?>
+    <div class="alert alert-warning" role="alert">
+        <i class="bi bi-shield-lock me-1"></i> <b>Tu contraseña es temporal.</b> Cámbiala abajo para poder usar el sistema.
+    </div>
+<?php endif; ?>
 <?php if ($flash): ?>
     <div class="alert alert-<?= $flash['tipo'] === 'ok' ? 'success' : 'danger' ?>" role="alert"><?= e($flash['msg']) ?></div>
 <?php endif; ?>
- 
+
 <div class="row g-4">
     <!-- Columna izquierda -->
     <div class="col-lg-4">
@@ -92,14 +106,23 @@ encabezado('Mi perfil', 'Consulta tus datos y actualiza tu contraseña.');
                 <span class="rol-badge rol-<?= e(rolActual()) ?> m-0"><?= e(ROLES[rolActual()]) ?></span>
                 <span class="badge text-bg-light border"><?= e($clinica) ?></span>
             </div>
+            <div class="text-secondary mt-3" style="font-size:.8rem">Acceso anterior: <?= $accesoAnterior ? e(fechaHoraMx($accesoAnterior)) : 'este es tu primer acceso' ?></div>
+        </div>
+        <div class="cardx auto mb-4">
+            <span class="ti">Qué puedes hacer</span>
+            <ul class="list-unstyled small mt-2 mb-0">
+                <?php foreach ($capacidades as $c): ?>
+                    <li class="mb-1"><i class="bi bi-check2-circle text-success me-1"></i><?= e($c) ?></li>
+                <?php endforeach; ?>
+            </ul>
         </div>
         <div class="cardx auto">
             <span class="ti">Sesión</span>
-            <p class="text-secondary my-2" style="font-size:.85rem">Tu sesión es personal. Ciérrala al terminar, sobre todo en equipos compartidos.</p>
+            <p class="text-secondary my-2" style="font-size:.85rem">Tu sesión es personal y se cierra sola tras 30 minutos sin actividad. Ciérrala al terminar, sobre todo en equipos compartidos.</p>
             <a class="btn-gris w-100" href="logout.php"><i class="bi bi-box-arrow-right"></i> Cerrar sesión</a>
         </div>
     </div>
- 
+
     <!-- Columna derecha -->
     <div class="col-lg-8">
         <div class="cardx auto mb-4">
@@ -128,7 +151,7 @@ encabezado('Mi perfil', 'Consulta tus datos y actualiza tu contraseña.');
                 <div class="text-end mt-3"><button class="btn-sici" type="submit">Guardar cambios</button></div>
             </form>
         </div>
- 
+
         <div class="cardx auto">
             <span class="ti">Cambiar contraseña</span>
             <form method="POST" class="mt-3" novalidate autocomplete="off">
@@ -156,6 +179,5 @@ encabezado('Mi perfil', 'Consulta tus datos y actualiza tu contraseña.');
         </div>
     </div>
 </div>
- 
+
 <?php layoutFin(); ?>
- 

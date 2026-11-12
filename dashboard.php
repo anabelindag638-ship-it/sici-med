@@ -4,7 +4,6 @@
  * Panel de inventario. Cambia según el rol:
  *  - administrador: todas las unidades (o la que elija) + resumen por unidad
  *  - personal:      su unidad, puede registrar entradas
- *  - empleado:      su unidad, solo consulta
  */
 require_once 'conexion.php';
 require_once 'layout.php';
@@ -142,10 +141,6 @@ $hasta = min($total, $pagina * $porPagina);
 layoutInicio('Dashboard', 'dashboard');
 encabezado('Panel general de inventario', ($verTodas ? 'Todas las unidades' : $unidad) . ' · Actualizado al ' . date('d/m/Y'));
 ?>
-
-<?php if (rolActual() === 'empleado'): ?>
-    <div class="alert alert-info py-2" role="status"><i class="bi bi-eye me-2"></i>Tu rol es de <strong>consulta</strong>: puedes ver el inventario y las alertas de tu unidad.</div>
-<?php endif; ?>
 
 <?php if ($error): ?>
     <div class="alert alert-danger" role="alert"><?= e($error) ?></div>
