@@ -16,6 +16,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 function volver($tipo, $msg, $old = []) {
     $_SESSION['flash'] = ['tipo' => $tipo, 'msg' => $msg];
     $_SESSION['old']   = $old;
+    // "Guardar y escanear otro": al volver al formulario se abre la cámara de nuevo
+    if ($tipo === 'ok' && isset($_POST['seguir'])) { $_SESSION['seguir'] = 1; }
     header('Location: entradas.php');
     exit();
 }
