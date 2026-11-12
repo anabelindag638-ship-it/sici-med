@@ -281,8 +281,10 @@ encabezado('Entrada de lotes', $esAdmin ? 'Registra el medicamento recibido en l
         return detener().then(function () {
             lector = nuevoLector();
             var camara = idCamara ? { deviceId: { exact: idCamara } } : { facingMode: 'environment' };
-            var cfg = { fps: 10, qrbox: function (w, h) {
-                return { width: Math.floor(Math.min(w, 320) * 0.9), height: Math.floor(Math.min(h, 220) * 0.7) };
+            var vc = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+            if (idCamara) { vc.deviceId = { exact: idCamara }; } else { vc.facingMode = 'environment'; }
+            var cfg = { fps: 15, videoConstraints: vc, qrbox: function (w, h) {
+                return { width: Math.floor(w * 0.9), height: Math.floor(h * 0.6) };
             } };
             return lector.start(camara, cfg, function (texto) { recibido(texto); }, function () {});
         }).then(function () {
