@@ -209,6 +209,21 @@
         });
     }
 
-    window.SiciEscaner = { abrir: abrir };
+    /* Lee un código desde una foto, sin abrir la cámara:  SiciEscaner.leerFoto(archivo, alResultado, alError) */
+    function leerFoto(archivo, cb, alError) {
+        if (typeof Html5Qrcode === 'undefined') { alError('No se pudo cargar el lector (¿sin internet?). Usa la captura manual.'); return; }
+        var l = new Html5Qrcode('visorFoto', { formatsToSupport: formatos(), verbose: false });
+        l.scanFile(archivo, false).then(function (texto) {
+            try { l.clear(); } catch (e) {}
+            var r = interpretar(texto);
+            if (!r.valido) { alError('Se leyó «' + String(texto).slice(0, 40) + '», pero no sirve como clave de producto.'); return; }
+            pitido();
+            cb(r);
+        }).catch(function () {
+            alError('No se encontró un código legible en esa foto. Prueba con otra más cercana, nítida y bien iluminada.');
+        });
+    }
+
+    window.SiciEscaner = { abrir: abrir, leerFoto: leerFoto };
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', configurar); } else { configurar(); }
 })();

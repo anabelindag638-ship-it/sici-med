@@ -50,7 +50,11 @@ encabezado('Entrada de lotes', $esAdmin ? 'Registra el medicamento recibido en l
 <div class="cardx auto" style="max-width:920px">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
         <span class="ti">Datos del lote</span>
-        <button type="button" id="btnEscanear" class="btn-sici"><i class="bi bi-upc-scan"></i> Escanear con cámara</button>
+        <div class="d-flex gap-2 flex-wrap">
+            <button type="button" id="btnEscanear" class="btn-sici"><i class="bi bi-camera"></i> Escanear con cámara</button>
+            <button type="button" id="btnFoto" class="btn-gris"><i class="bi bi-image"></i> Subir foto del código</button>
+            <input type="file" id="fotoDirecta" accept="image/*" hidden>
+        </div>
     </div>
 
     <form action="guardar_lote.php" method="POST" novalidate>
@@ -105,6 +109,8 @@ encabezado('Entrada de lotes', $esAdmin ? 'Registra el medicamento recibido en l
     </form>
 </div>
 
+<div id="visorFoto" style="display:none"></div>
+
 <!-- Ventana del escáner -->
 <div class="modal fade" id="modalEscaner" tabindex="-1" aria-labelledby="escanerTitulo" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -152,6 +158,13 @@ clave.addEventListener('input', function () {
     if (mapa[clave.value] && nombre.value.trim() === '') nombre.value = mapa[clave.value];
 });
 
+// Mensaje sobre el formulario (verde = bien, rojo = problema)
+function aviso(texto, malo) {
+    const caja = $id('avisoEscaneo');
+    caja.textContent = texto;
+    caja.className = 'alert ' + (malo ? 'alert-danger' : 'alert-success');
+}
+
 // Resalta en verde, unos segundos, los campos que llenó el escáner
 function marcar(campo) {
     campo.style.borderColor = '#047857';
@@ -162,31 +175,51 @@ function marcar(campo) {
 // Qué hacer con un código leído (cámara, foto o captura manual)
 function aplicar(r) {
     const conocido = !!mapa[r.codigo];
-    let aviso = 'Código leído: ' + r.codigo + '.';
+    let texto = 'Código leído: ' + r.codigo + '.';
 
     clave.value = r.codigo; marcar(clave);
     clave.dispatchEvent(new Event('input'));
-    if (conocido) { aviso += ' Medicamento reconocido: ' + mapa[r.codigo] + '.'; marcar(nombre); }
-    else { aviso += ' Es un medicamento nuevo en esta unidad: escribe su nombre.'; }
+    if (conocido) { texto += ' Medicamento reconocido: ' + mapa[r.codigo] + '.'; marcar(nombre); }
+    else { texto += ' Es un medicamento nuevo en esta unidad: escribe su nombre.'; }
 
-    if (r.lote) { lote.value = r.lote; marcar(lote); aviso += ' Lote: ' + r.lote + '.'; }
+    if (r.lote) { lote.value = r.lote; marcar(lote); texto += ' Lote: ' + r.lote + '.'; }
     if (r.caducidad) {
-        if (r.caducidad > hoy) { fecha.value = r.caducidad; marcar(fecha); aviso += ' Caducidad: ' + r.caducidad.split('-').reverse().join('/') + '.'; }
-        else { aviso += ' El código indica una caducidad ya vencida (' + r.caducidad.split('-').reverse().join('/') + '): no se usó.'; }
+        const f = r.caducidad.split('-').reverse().join('/');
+        if (r.caducidad > hoy) { fecha.value = r.caducidad; marcar(fecha); texto += ' Caducidad: ' + f + '.'; }
+        else { texto += ' El código indica una caducidad ya vencida (' + f + '): no se usó.'; }
     }
-    aviso += ' Revisa los datos y completa lo que falte.';
-
-    const caja = $id('avisoEscaneo');
-    caja.textContent = aviso;
-    caja.classList.remove('d-none');
+    aviso(texto + ' Revisa los datos y completa lo que falte.', false);
 
     // Pasa el cursor al primer campo que falta
     const siguiente = [nombre, lote, cantidad, fecha].find(function (c) { return c.value.trim() === ''; });
     if (siguiente) siguiente.focus();
 }
 
-$id('btnEscanear').addEventListener('click', function () { SiciEscaner.abrir(aplicar); });
-if (seguir) { setTimeout(function () { SiciEscaner.abrir(aplicar); }, 500); }
+// Si escaner.js no se cargó, se avisa en pantalla en lugar de no hacer nada
+function conEscaner(accion) {
+    if (typeof SiciEscaner === 'undefined') {
+        aviso('No se cargó escaner.js. Guárdalo en la carpeta sici-med, junto a entradas.php, y recarga con Ctrl + F5.', true);
+        return;
+    }
+    accion();
+}
+
+$id('btnEscanear').addEventListener('click', function () {
+    conEscaner(function () { SiciEscaner.abrir(aplicar); });
+});
+
+$id('btnFoto').addEventListener('click', function () { $id('fotoDirecta').click(); });
+$id('fotoDirecta').addEventListener('change', function () {
+    const archivo = this.files && this.files[0];
+    this.value = '';
+    if (!archivo) return;
+    conEscaner(function () {
+        aviso('Leyendo la foto…', false);
+        SiciEscaner.leerFoto(archivo, aplicar, function (mensaje) { aviso(mensaje, true); });
+    });
+});
+
+if (seguir) { setTimeout(function () { conEscaner(function () { SiciEscaner.abrir(aplicar); }); }, 500); }
 <?php
 $js = ob_get_clean();
 layoutFin(false, $js);
