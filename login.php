@@ -11,13 +11,15 @@ if (!empty($_SESSION['user']) && !empty($_SESSION['clinica']) && !empty($_SESSIO
     exit();
 }
 
-// Mensajes de error (los envía validar.php con ?error=1, 2, 3, 4 o 5)
+// Mensajes de error (los envía validar.php con ?error=1 a 7)
 $mensajes = [
     '1' => 'Correo o contraseña incorrectos.',
     '2' => 'El rol seleccionado no corresponde a tu cuenta.',
     '3' => 'Tu sesión terminó. Inicia sesión de nuevo.',
     '4' => 'No se pudo conectar con el sistema. Intenta de nuevo en un momento.',
     '5' => 'Tu cuenta está desactivada. Comunícate con un administrador.',
+    '6' => 'Demasiados intentos fallidos. Tu cuenta quedó bloqueada 15 minutos; también un administrador puede desbloquearla.',
+    '7' => 'Tu sesión se cerró por 30 minutos de inactividad. Inicia sesión de nuevo.',
 ];
 $error = $mensajes[$_GET['error'] ?? ''] ?? null;
 ?>

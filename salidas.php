@@ -370,33 +370,71 @@ encabezado('Salida de lotes', 'Busca el medicamento, elige el lote y registra cu
         return 'No se pudo abrir la cámara. Usa la captura manual o una foto del código.';
     }
 
-    function llenarCamaras() {
+    /* ---------- Elección de cámara: en el celular solo «Trasera» y «Frontal» ---------- */
+    function esFrontal(c) { return /front|frontal|user|facetime/i.test(c.label || ''); }
+    function esTrasera(c) { return /back|rear|trasera|environment/i.test(c.label || ''); }
+
+    /* De las traseras, la principal: «Back Camera», luego Triple, luego Dual. Las ultra gran angular y los teleobjetivos no enfocan bien de cerca. */
+    function mejorTrasera(tr) {
+        var mejor = null, mp = -1;
+        tr.forEach(function (c) {
+            var l = c.label || '', p;
+            if (/ultra|tele/i.test(l)) { p = 0; }
+            else if (/^back camera$/i.test(l.trim())) { p = 4; }
+            else if (/triple/i.test(l)) { p = 3; }
+            else if (/dual(?!\s*wide)/i.test(l)) { p = 2; }
+            else { p = 1; }
+            if (p > mp) { mp = p; mejor = c; }
+        });
+        return mejor;
+    }
+
+    function llenarCamaras(modo, yaForzada) {
         Html5Qrcode.getCameras().then(function (cams) {
             var box = el('selectorCamara'), sel = el('camaraSelect');
             if (!cams || cams.length < 2) { box.classList.add('d-none'); return; }
             var actual = '';
             try { actual = lector.getRunningTrackSettings().deviceId || ''; } catch (e) {}
+            var fr = cams.filter(esFrontal), tr = cams.filter(esTrasera);
             sel.innerHTML = '';
-            cams.forEach(function (c, i) {
-                var o = document.createElement('option');
-                o.value = c.id; o.textContent = c.label || ('Cámara ' + (i + 1));
-                if (c.id === actual) { o.selected = true; }
-                sel.appendChild(o);
-            });
+            if (fr.length && tr.length) {                       // celular o tablet: solo trasera y frontal
+                if (modo === 'trasera' && !yaForzada) {
+                    var cur = cams.filter(function (c) { return c.id === actual; })[0];
+                    var mej = mejorTrasera(tr);
+                    if (cur && /ultra|tele/i.test(cur.label || '') && mej && mej.id !== actual) { iniciar('trasera', mej.id); return; }
+                }
+                [['trasera', 'Cámara trasera'], ['frontal', 'Cámara frontal']].forEach(function (p) {
+                    var o = document.createElement('option');
+                    o.value = p[0]; o.textContent = p[1];
+                    if (p[0] === modo) { o.selected = true; }
+                    sel.appendChild(o);
+                });
+            } else {                                            // computadora: sus cámaras con su nombre
+                cams.forEach(function (c, i) {
+                    var o = document.createElement('option');
+                    o.value = c.id; o.textContent = c.label || ('Cámara ' + (i + 1));
+                    if (c.id === actual) { o.selected = true; }
+                    sel.appendChild(o);
+                });
+            }
             box.classList.remove('d-none');
         }).catch(function () {});
     }
 
-    function iniciar(idCamara) {
+    /* modo: 'trasera' (por defecto), 'frontal' o el id de una cámara; idForzado: id de la trasera principal */
+    function iniciar(modo, idForzado) {
         if (typeof Html5Qrcode === 'undefined') {
             mensaje('No se pudo cargar el lector (¿sin internet?). Usa la captura manual.', true);
             return Promise.resolve();
         }
+        modo = modo || 'trasera';
         return detener().then(function () {
             lector = nuevoLector();
-            var camara = idCamara ? { deviceId: { exact: idCamara } } : { facingMode: 'environment' };
-            var vc = { width: { ideal: 1920 }, height: { ideal: 1080 } };
-            if (idCamara) { vc.deviceId = { exact: idCamara }; } else { vc.facingMode = 'environment'; }
+            var camara, vc = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+            var id = idForzado || ((modo !== 'trasera' && modo !== 'frontal') ? modo : '');
+            if (id)                      { camara = { deviceId: { exact: id } }; vc.deviceId = { exact: id }; }
+            else if (modo === 'frontal') { camara = { facingMode: 'user' };        vc.facingMode = 'user'; }
+            else                         { camara = { facingMode: 'environment' }; vc.facingMode = 'environment'; }
             var cfg = { fps: 15, videoConstraints: vc, qrbox: function (w, h) {
                 return { width: Math.floor(w * 0.9), height: Math.floor(h * 0.6) };
             } };
@@ -404,7 +442,7 @@ encabezado('Salida de lotes', 'Busca el medicamento, elige el lote y registra cu
         }).then(function () {
             activo = true;
             mensaje('Apunta la cámara al código de barras o QR del empaque.');
-            llenarCamaras();
+            llenarCamaras(modo, !!idForzado);
         }).catch(function (err) {
             activo = false;
             mensaje(textoError(err), true);

@@ -239,6 +239,73 @@ encabezado('Entrada de lotes', $esAdmin ? 'Registra el medicamento recibido en l
         return r;
     }
 
+    /* Dígito verificador GS1 (EAN-8, UPC-A, EAN-13, GTIN-14): descarta lecturas dañadas */
+    function checksumOk(t) {
+        t = String(t).trim();
+        if (!/^\d+$/.test(t) || [8, 12, 13, 14].indexOf(t.length) < 0) { return true; }
+        var s = 0, n = t.length - 1;
+        for (var i = 0; i < n; i++) { s += parseInt(t.charAt(n - 1 - i), 10) * (i % 2 === 0 ? 3 : 1); }
+        return ((10 - s % 10) % 10) === parseInt(t.charAt(n), 10);
+    }
+
+    /* Reduce la foto a un ancho dado (las fotos grandes de celular a veces se leen mal) */
+    function reducir(archivo, ancho, filtro) {
+        return new Promise(function (ok) {
+            var url = URL.createObjectURL(archivo), img = new Image();
+            img.onload = function () {
+                URL.revokeObjectURL(url);
+                var esc = Math.min(1, ancho / img.naturalWidth), c = document.createElement('canvas');
+                c.width = Math.max(1, Math.round(img.naturalWidth * esc));
+                c.height = Math.max(1, Math.round(img.naturalHeight * esc));
+                var g = c.getContext('2d');
+                if (filtro) { g.filter = filtro; }
+                g.drawImage(img, 0, 0, c.width, c.height);
+                c.toBlob(function (b) { ok(b ? new File([b], 'foto.png', { type: 'image/png' }) : archivo); }, 'image/png');
+            };
+            img.onerror = function () { URL.revokeObjectURL(url); ok(archivo); };
+            img.src = url;
+        });
+    }
+
+    /* Lee la foto varias veces (a distintos tamaños) y se queda con la lectura que más se repite */
+    function leerMejor(archivo) {
+        var votos = {}, cadena = Promise.resolve();
+        function voto(t, n) { t = String(t).trim(); if (t && checksumOk(t)) { votos[t] = (votos[t] || 0) + n; } }
+        function nativo() {
+            if (!window.BarcodeDetector || !window.createImageBitmap) { return Promise.resolve(); }
+            return createImageBitmap(archivo).then(function (bm) {
+                return new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code', 'data_matrix'] }).detect(bm);
+            }).then(function (r) { if (r && r[0] && r[0].rawValue) { voto(r[0].rawValue, 2); } }).catch(function () {});
+        }
+        function una(ancho, fmts, filtro) {
+            return reducir(archivo, ancho, filtro).then(function (f) {
+                var l = new Html5Qrcode('visorFoto', { formatsToSupport: fmts, verbose: false });
+                return l.scanFile(f, false).then(
+                    function (t) { try { l.clear(); } catch (e) {} return t; },
+                    function () { try { l.clear(); } catch (e) {} return null; });
+            }).then(function (t) { if (t) { voto(t, 1); } });
+        }
+        function pasada(fmts) {
+            var c = Promise.resolve();
+            [1600, 1300, 1100, 900, 700, 560, 450].forEach(function (a) {
+                ['', 'grayscale(1) contrast(1.6)'].forEach(function (fl) { c = c.then(function () { return una(a, fmts, fl); }); });
+            });
+            return c;
+        }
+        /* Primero solo EAN-13 (el código de casi todos los medicamentos); si no hay lectura, se prueban todos los formatos */
+        cadena = cadena.then(nativo)
+            .then(function () { return pasada([Html5QrcodeSupportedFormats.EAN_13]); })
+            .then(function () { if (Object.keys(votos).length === 0) { return pasada(formatos()); } });
+        return cadena.then(function () {
+            var mejor = null;
+            Object.keys(votos).forEach(function (k) {
+                if (mejor === null || votos[k] > votos[mejor] || (votos[k] === votos[mejor] && k.length > mejor.length)) { mejor = k; }
+            });
+            if (mejor === null || votos[mejor] < 2) { throw new Error('sin lectura'); }   // una sola lectura suelta no es confiable
+            return mejor;
+        });
+    }
+
     /* ---------- Cámara ---------- */
     function detener() {
         if (!lector) { return Promise.resolve(); }
@@ -256,33 +323,71 @@ encabezado('Entrada de lotes', $esAdmin ? 'Registra el medicamento recibido en l
         return 'No se pudo abrir la cámara. Usa la captura manual o una foto del código.';
     }
 
-    function llenarCamaras() {
+    /* ---------- Elección de cámara: en el celular solo «Trasera» y «Frontal» ---------- */
+    function esFrontal(c) { return /front|frontal|user|facetime/i.test(c.label || ''); }
+    function esTrasera(c) { return /back|rear|trasera|environment/i.test(c.label || ''); }
+
+    /* De las traseras, la principal: «Back Camera», luego Triple, luego Dual. Las ultra gran angular y los teleobjetivos no enfocan bien de cerca. */
+    function mejorTrasera(tr) {
+        var mejor = null, mp = -1;
+        tr.forEach(function (c) {
+            var l = c.label || '', p;
+            if (/ultra|tele/i.test(l)) { p = 0; }
+            else if (/^back camera$/i.test(l.trim())) { p = 4; }
+            else if (/triple/i.test(l)) { p = 3; }
+            else if (/dual(?!\s*wide)/i.test(l)) { p = 2; }
+            else { p = 1; }
+            if (p > mp) { mp = p; mejor = c; }
+        });
+        return mejor;
+    }
+
+    function llenarCamaras(modo, yaForzada) {
         Html5Qrcode.getCameras().then(function (cams) {
             var box = el('selectorCamara'), sel = el('camaraSelect');
             if (!cams || cams.length < 2) { box.classList.add('d-none'); return; }
             var actual = '';
             try { actual = lector.getRunningTrackSettings().deviceId || ''; } catch (e) {}
+            var fr = cams.filter(esFrontal), tr = cams.filter(esTrasera);
             sel.innerHTML = '';
-            cams.forEach(function (c, i) {
-                var o = document.createElement('option');
-                o.value = c.id; o.textContent = c.label || ('Cámara ' + (i + 1));
-                if (c.id === actual) { o.selected = true; }
-                sel.appendChild(o);
-            });
+            if (fr.length && tr.length) {                       // celular o tablet: solo trasera y frontal
+                if (modo === 'trasera' && !yaForzada) {
+                    var cur = cams.filter(function (c) { return c.id === actual; })[0];
+                    var mej = mejorTrasera(tr);
+                    if (cur && /ultra|tele/i.test(cur.label || '') && mej && mej.id !== actual) { iniciar('trasera', mej.id); return; }
+                }
+                [['trasera', 'Cámara trasera'], ['frontal', 'Cámara frontal']].forEach(function (p) {
+                    var o = document.createElement('option');
+                    o.value = p[0]; o.textContent = p[1];
+                    if (p[0] === modo) { o.selected = true; }
+                    sel.appendChild(o);
+                });
+            } else {                                            // computadora: sus cámaras con su nombre
+                cams.forEach(function (c, i) {
+                    var o = document.createElement('option');
+                    o.value = c.id; o.textContent = c.label || ('Cámara ' + (i + 1));
+                    if (c.id === actual) { o.selected = true; }
+                    sel.appendChild(o);
+                });
+            }
             box.classList.remove('d-none');
         }).catch(function () {});
     }
 
-    function iniciar(idCamara) {
+    /* modo: 'trasera' (por defecto), 'frontal' o el id de una cámara; idForzado: id de la trasera principal */
+    function iniciar(modo, idForzado) {
         if (typeof Html5Qrcode === 'undefined') {
             mensaje('No se pudo cargar el lector (¿sin internet?). Usa la captura manual.', true);
             return Promise.resolve();
         }
+        modo = modo || 'trasera';
         return detener().then(function () {
             lector = nuevoLector();
-            var camara = idCamara ? { deviceId: { exact: idCamara } } : { facingMode: 'environment' };
-            var vc = { width: { ideal: 1920 }, height: { ideal: 1080 } };
-            if (idCamara) { vc.deviceId = { exact: idCamara }; } else { vc.facingMode = 'environment'; }
+            var camara, vc = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+            var id = idForzado || ((modo !== 'trasera' && modo !== 'frontal') ? modo : '');
+            if (id)                      { camara = { deviceId: { exact: id } }; vc.deviceId = { exact: id }; }
+            else if (modo === 'frontal') { camara = { facingMode: 'user' };        vc.facingMode = 'user'; }
+            else                         { camara = { facingMode: 'environment' }; vc.facingMode = 'environment'; }
             var cfg = { fps: 15, videoConstraints: vc, qrbox: function (w, h) {
                 return { width: Math.floor(w * 0.9), height: Math.floor(h * 0.6) };
             } };
@@ -290,7 +395,7 @@ encabezado('Entrada de lotes', $esAdmin ? 'Registra el medicamento recibido en l
         }).then(function () {
             activo = true;
             mensaje('Apunta la cámara al código de barras o QR del empaque.');
-            llenarCamaras();
+            llenarCamaras(modo, !!idForzado);
         }).catch(function (err) {
             activo = false;
             mensaje(textoError(err), true);
@@ -350,9 +455,8 @@ encabezado('Entrada de lotes', $esAdmin ? 'Registra el medicamento recibido en l
             if (typeof Html5Qrcode === 'undefined') { mensaje('No se pudo cargar el lector (¿sin internet?).', true); return; }
             mensaje('Leyendo la foto…');
             detener().then(function () {
-                var l = nuevoLector();
-                return l.scanFile(archivo, false)
-                    .then(function (texto) { try { l.clear(); } catch (e) {} recibido(texto); })
+                return leerMejor(archivo)
+                    .then(function (texto) { recibido(texto); })
                     .catch(function () { mensaje('No se encontró un código legible en esa foto. Prueba con otra más cercana y nítida.', true); });
             }).then(function () { campo.value = ''; });
         });
@@ -361,9 +465,7 @@ encabezado('Entrada de lotes', $esAdmin ? 'Registra el medicamento recibido en l
     /* Lee un código desde una foto, sin abrir la cámara:  SiciEscaner.leerFoto(archivo, alResultado, alError) */
     function leerFoto(archivo, cb, alError) {
         if (typeof Html5Qrcode === 'undefined') { alError('No se pudo cargar el lector (¿sin internet?). Usa la captura manual.'); return; }
-        var l = new Html5Qrcode('visorFoto', { formatsToSupport: formatos(), verbose: false });
-        l.scanFile(archivo, false).then(function (texto) {
-            try { l.clear(); } catch (e) {}
+        leerMejor(archivo).then(function (texto) {
             var r = interpretar(texto);
             if (!r.valido) { alError('Se leyó «' + String(texto).slice(0, 40) + '», pero no sirve como clave de producto.'); return; }
             pitido();
@@ -377,6 +479,17 @@ encabezado('Entrada de lotes', $esAdmin ? 'Registra el medicamento recibido en l
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', configurar); } else { configurar(); }
 })();
 
+/* Confirmación antes de guardar el lote (si falta algún dato, deja que el servidor lo avise) */
+(function () {
+    var f = document.querySelector('form[action="guardar_lote.php"]');
+    if (!f) { return; }
+    f.addEventListener('submit', function (ev) {
+        var v = function (id) { var x = document.getElementById(id); return x ? x.value.trim() : ''; };
+        if (!v('clave') || !v('nombre') || !v('lote') || !v('cantidad') || !v('fecha')) { return; }
+        var txt = '¿Guardar este lote en el inventario?\n\n' + v('nombre') + '\nLote: ' + v('lote') + '\nPiezas: ' + v('cantidad') + '\nCaducidad: ' + v('fecha');
+        if (!window.confirm(txt)) { ev.preventDefault(); }
+    });
+})();
 </script>
 <?php
 ob_start(); ?>
